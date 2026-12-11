@@ -66,9 +66,11 @@ def verify_file(path):
         raise SystemExit("본인 전용 일반 파일만 사용하세요. 링크는 허용하지 않습니다.")
 
 
-# Connector specs that earlier releases generated (0.2.0 and 0.3.0): the SHA-256 of each canonical form,
+# Connector specs that earlier releases generated (0.2.0 through 0.4.0): the SHA-256 of each canonical form,
 # with its host written as HOST. These, and what this release generates, are replaced without asking.
 EARLIER = frozenset((
+    "37e72223ba4a180e25a970fdf920ce6242dec04765c1eb3d5208f8219773da0a",
+    "5885a16ef6fb920f2b718c37a0a3ab8dd994c53775178a28efeebb63e38712ab",
     "c6c0887fef823cb905737a0b8b624633524be4e5a28a2ec8d96b07160c038310",
     "089186d993d23a104bd448c7a720285301c1b2d9ace4986ccfc1153ca90988f6",
 ))
