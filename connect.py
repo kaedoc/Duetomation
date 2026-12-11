@@ -14,6 +14,7 @@ import webbrowser
 
 import client
 import config
+import omp_profile
 import server
 
 
@@ -36,6 +37,8 @@ def cli():
     action.add_argument("--prepare", action="store_true", help="키와 설정 파일만 준비합니다.")
     action.add_argument("--check", action="store_true", help="모델 호출 없이 실행 중인 API를 확인합니다.")
     p.add_argument("--open", action="store_true", help="실행 시 공식 계정 페이지를 브라우저에서 엽니다.")
+    p.add_argument("--omp-profile", action="store_true",
+                   help="server.py omp-profile build로 만든 OMP 프로필을 작업마다 함께 전달합니다.")
     p.add_argument("--port", type=int, default=os.getenv(ENV+"_PORT", str(PORT)))
     p.add_argument("--worker-port", type=int, default=os.getenv(ENV+"_WORKER_PORT", str(WORKER)))
     p.add_argument("--host", type=str.lower, help="이미 운영 중인 HTTPS 프록시의 DNS 이름")
@@ -45,7 +48,7 @@ def cli():
     if not 1 <= a.port <= 65535:
         p.error("API 포트 범위는 1~65535입니다.")
     if a.check:
-        if a.host is not None:
+        if a.host is not None or a.omp_profile:
             p.error("--check에는 연결 설정을 지정하지 마세요.")
         return a
     if a.worker_port == a.port or not 1 <= a.worker_port <= 65535:
@@ -111,14 +114,20 @@ def publish(path, data, previous):
             Path(f.name).unlink(missing_ok=True)
 
 
-def prepare(home, host):
+def prepare(home, host, profiled=False):
+    if profiled:
+        # Before anything is created: a missing or changed profile stops the whole setup.
+        try:
+            omp_profile.load(str(home))
+        except omp_profile.ProfileError as exc:
+            raise SystemExit(str(exc)) from None
     server.private(home)
     lock = home / "server.lock"
     if os.path.lexists(lock):
         verify_file(lock)
     with server.instance(home):
         path = home / "jobs.sqlite3"
-        files = {f.name for f in home.iterdir()} - {lock.name}
+        files = {f.name for f in home.iterdir()} - {lock.name, omp_profile.FILE}
         required = {path.name} | {name + ".key" for name in server.KEYS}
         if files and not required <= files:
             raise SystemExit("기존 키 또는 작업 기록이 누락됐습니다. 원본을 복원하세요.")
@@ -128,7 +137,7 @@ def prepare(home, host):
             if conn.execute("SELECT 1 FROM jobs WHERE state IN ('queued','offered','running') LIMIT 1").fetchone():
                 raise SystemExit("미완료 작업이 있어 중지합니다. 기존 작업의 상태를 먼저 확인하세요.")
         omp = home / "omp.json", config.omp()
-        spec = home / "connector.openapi.json", config.connector(host or "connector.example.com")
+        spec = home / "connector.openapi.json", config.connector(host or "connector.example.com", skills=profiled)
         change_omp, old_omp = fragment_update(*omp)
         change_spec, old_spec = fragment_update(*spec, preserve=host is None)
         if change_omp:
@@ -198,11 +207,14 @@ def main():
         return
     os.umask(0o077)
     home = Path(os.getenv(ENV+"_HOME") or server.DEFAULT_HOME).expanduser().absolute()
-    prepare(home, args.host)
+    prepare(home, args.host, args.omp_profile)
     print("OMP 설정 조각", home / "omp.json")
     print("계정 확인", ACCOUNT)
     print("Duet 앱  https://claude.ai/duet")
     opts = ["serve", "--require-idle", "--port", str(args.port), "--worker-port", str(args.worker_port)]
+    if args.omp_profile:
+        opts.append("--omp-profile")
+        print("작업마다 OMP 프로필과 skill_read를 함께 제공합니다.")
     if args.host:
         opts += ["--public-host", args.host]
         print(f"HTTPS 프록시에서 작업자 포트 {args.worker_port}만 연결하세요.")
