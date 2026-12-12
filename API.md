@@ -77,7 +77,7 @@ The existing `X-Duet-Consent` policy epoch is checked atomically at submission. 
 
 Browser jobs are durably bound to the provider, dedicated profile identity and configured channel. Changing the profile or transport leaves old queued jobs on their original route; they are not silently moved. Browser mode accepts only the default account and rejects workspace grants. Connector mode keeps its existing multi-account and scoped workspace behavior.
 
-Duet requires a private, owner-only dedicated channel. The driver pins the observed account identity and refuses shared/changed channels or an existing draft. Channel history is retained; a request is not a stateless model invocation.
+Duet requires a private, owner-only dedicated channel. The driver pins the observed account identity and refuses shared/changed channels or an existing draft. Channel history is retained; a request is not a stateless model invocation. If the request's own message falls out of the 32-message timeline window, the driver cannot prove that the answer is complete and records an uncertain outcome instead of returning a truncated tail.
 
 The browser UI and private page endpoints can change. A layout, account or generation-state mismatch must stop with a reason; it must not switch to another provider or return cached page text as a new answer.
 

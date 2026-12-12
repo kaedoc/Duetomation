@@ -133,6 +133,31 @@ test('post-click disconnect is uncertain and reconstructing the driver never res
   assert.equal(page.clicks, 1);
 });
 
+test('Duet refuses a truncated timeline when the correlated owner message leaves its page', async t => {
+  const { driver, page } = fakeDriver(t, 'duetomation');
+  const evaluate = page.evaluate.bind(page); let polls = 0;
+  page.evaluate = async (fn, args) => {
+    const result = await evaluate(fn, args);
+    if (fn.name === 'duetSnapshot' && page.clicks && ++polls > 1) {
+      result.items = Array.from({ length: 32 }, (_, i) => ({ id: 'tail-' + i, role: 'assistant',
+        at: '2026-01-01T00:02:00Z', text: 'tail ' + i }));
+    }
+    return result;
+  };
+  const result = await driver.ask('job', 'fixture prompt', 4);
+  assert.equal(result.outcome, 'uncertain');
+  assert.equal(result.code, 'browser_timeline_window_exceeded');
+  assert.equal(result.output, null);
+});
+
+test('a dead CDP transport reports explicit restart readiness without claiming provider readiness', async t => {
+  const { config, page } = fakeDriver(t);
+  page.evaluate = async () => { throw Object.assign(new Error('gone'), { code: 'browser_disconnected' }); };
+  const driver = new BrowserDriver(config, { page, pipe: { dead: true } });
+  const status = await driver.status();
+  assert.equal(status.ready, false); assert.equal(status.restart_required, true);
+});
+
 test('stable final text without generation evidence is never forced complete', async t => {
   const { driver } = fakeDriver(t, 'musemation', 'no-generation');
   assert.equal((await driver.ask('job', 'fixture prompt', 1)).outcome, 'uncertain');
@@ -152,6 +177,26 @@ test('a different new user message and approvals cannot become completed output'
   for (const mode of ['mismatched', 'concurrent', 'approval']) {
     const { driver } = fakeDriver(t, 'musemation', mode);
     assert.notEqual((await driver.ask('job', 'fixture prompt', 1)).outcome, 'completed', mode);
+  }
+});
+
+test('Muse keeps verifying its acknowledged prompt when a user edits or removes the bubble', async t => {
+  for (const removed of [false, true]) {
+    const { driver, page } = fakeDriver(t);
+    const evaluate = page.evaluate.bind(page); let polls = 0;
+    page.evaluate = async (fn, args) => {
+      const result = await evaluate(fn, args);
+      if (fn.name === 'museSnapshot' && page.clicks && ++polls > 1) {
+        result.userCount = removed ? 0 : 1;
+        result.lastUser = removed ? '' : 'edited different prompt';
+        result.text = 'answer for another prompt';
+      }
+      return result;
+    };
+    const result = await driver.ask('job', 'fixture prompt', 4);
+    assert.equal(result.outcome, 'uncertain');
+    assert.equal(result.code, 'browser_user_message_changed');
+    assert.equal(result.output, null);
   }
 });
 

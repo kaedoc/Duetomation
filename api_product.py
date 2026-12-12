@@ -180,9 +180,12 @@ def initialize(home):
     server.private(home)
     with server.instance(home):
         path = home / "jobs.sqlite3"
-        first = not path.exists() and not any(home.glob("*.key"))
+        first = (not path.exists() and not any(home.glob("*.key"))
+                 and not (home / CONFIG_NAME).exists() and not (home / "browser").exists())
+        if not first:
+            server.keys(home)
         server.Ledger(path, create=first)
-        server.keys(home, True)
+        server.keys(home, first)
 
 
 def main(argv=None):

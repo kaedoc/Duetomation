@@ -7,7 +7,8 @@
 // commit bfb7e057218511a35aed34fdc66f030ca5d558f6.
 // Muse selectors were researched from www222fff/muse2api (MIT, Copyright 2026
 // www222fff), e316a463756422d078cd30e493306ed86247e3a9, and conmale289/muse2api
-// (MIT), 3da31f6a21155554ea63f4edff2026b22f3781e5. See THIRD_PARTY_NOTICES.md.
+// (MIT, Copyright (c) 2026 MUSE2API Authors),
+// 3da31f6a21155554ea63f4edff2026b22f3781e5. See THIRD_PARTY_NOTICES.md.
 // This is a separately implemented bounded transport, not those projects' API.
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -357,8 +358,15 @@ export async function duetSnapshot({ channel, streamMs = 2500, readActivity = tr
       if (r.status === 401) return { error: 'login_required' };
       if (r.status === 429) return { error: 'quota_exhausted' };
       if (!r.ok || !r.headers.get('content-type')?.includes('json')) return { error: 'browser_channel_unavailable' };
-      const text = await r.text();
-      if (text.length > 1024 * 1024) return { error: 'browser_page_changed' };
+      if (!r.body) return { error: 'browser_page_changed' };
+      const reader = r.body.getReader(), decoder = new TextDecoder(); let text = '', size = 0;
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        size += value.byteLength;
+        if (size > 1024 * 1024) { await reader.cancel(); return { error: 'browser_page_changed' }; }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
       return JSON.parse(text);
     } catch { return { error: 'browser_read_failed' }; }
     finally { clearTimeout(timer); }
@@ -437,7 +445,7 @@ export class BrowserDriver {
     this.lastCode = code;
     return { ready, code, provider: this.config.provider, transport: 'browser',
       context: this.config.provider === 'duetomation' ? 'persistent_private_channel' : 'fresh_thread_per_job',
-      account_identity_verified: false, ...extra };
+      account_identity_verified: false, restart_required: this.closed || this.pipe?.dead === true, ...extra };
   }
   async facts() {
     const facts = await this.page.evaluate(pageFacts, this.config.provider);
@@ -552,6 +560,9 @@ export class BrowserDriver {
         acknowledged = true; thread = current.pathname;
         this.receipts.save(id, prompt, 'acknowledged');
       }
+      if (acknowledged && (state.userCount !== base.userCount + 1 || state.lastUser !== prompt.trim())) {
+        throw fail('browser_user_message_changed');
+      }
       if (thread && current.pathname !== thread) throw fail('browser_thread_changed');
       if (state.text !== last || state.generating) { last = state.text; stableAt = Date.now(); }
       // No timeout-based forced completion: observe the active->inactive UI
@@ -573,6 +584,9 @@ export class BrowserDriver {
       if (!acknowledged && owner.length === 1) {
         acknowledged = owner[0]; this.receipts.save(id, prompt, 'acknowledged');
       }
+      // A limited timeline cannot prove completeness once this turn's own
+      // message has left the page. Never return a truncated tail as a result.
+      if (acknowledged && !state.items.some(item => item.id === acknowledged.id)) throw fail('browser_timeline_window_exceeded');
       if (fresh.some(item => item.role === 'other')) throw fail('browser_channel_changed');
       const replies = acknowledged ? fresh.filter(item => item.role === 'assistant' && Date.parse(item.at) >= Date.parse(acknowledged.at)) : [];
       const text = replies.map(item => item.text).filter(Boolean).join('\n\n');
@@ -622,7 +636,7 @@ export function serveProtocol(input, output, factory = config => new BrowserDriv
   return { shutdown };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   process.umask(0o077);
   const server = serveProtocol(process.stdin, process.stdout);
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(signal, async () => {
