@@ -1,8 +1,43 @@
-# Duetomation
+# Duetomation · Duet2api (듓동화)
 
-Claude Duet 한 곳에 요청을 맡기고 로컬 HTTP API, CLI 또는 MCP에서 결과를 받습니다. 등록한 폴더의 코드 읽기·검색과 조건부 수정도 지원합니다. 단독 실행에 다른 저장소나 외부 Python 패키지가 필요하지 않습니다. Python 3.10 이상, macOS 또는 Linux용입니다.
+**Duetomation(듓동화·듓쫀쿠)**는 Claude Duet 한 곳에 요청을 맡기고 로컬 HTTP API, CLI 또는 MCP에서 결과를 받는 프로젝트입니다. 등록한 폴더의 코드 읽기·검색과 조건부 수정도 지원합니다. 단독 실행에 다른 저장소나 외부 Python 패키지가 필요하지 않습니다. Python 3.10 이상, macOS 또는 Linux용입니다.
 
-## 처음 연결할 때
+## 프로젝트 이름과 관련 저장소
+
+**Duet2api**, **듓동화**, **듓쫀쿠**, **듓2api**는 이 Duetomation 프로젝트를 가리킵니다. 저장소 이름은 `Duetomation`, API 모델 ID는 `duetomation`입니다.
+
+- [Musemation · Muse2api(뮺동화)](https://github.com/remorser58/Musemation): Meta Muse 연결 프로젝트입니다.
+- [Dotomation(닷동화)](https://github.com/remorser58/dotomation): Dots 에이전트의 작업 배정·진행 기록·작업 루프를 관리합니다.
+- [Gemination(제미네이션)](https://github.com/remorser58/gemination): Gemini Web과 로컬 MCP 클라이언트를 작업 폴더에 연결합니다.
+
+## Duet2api로 직접 요청하기
+
+Duet2api는 같은 저장소에 포함된 OpenAI 호환 **텍스트 API** 실행 모드입니다. Python 3.10+, Node.js 22+와 Chrome/Chromium이 필요합니다. 브라우저는 다른 브라우저 프로필과 분리된 전용 프로필에서 실행하며, 로그인은 공식 페이지에서 직접 합니다. 요청은 Claude Duet에만 전송합니다.
+
+```sh
+python3 -B duet2api.py setup --url "https://claude.ai/duet/chan_YOUR_PRIVATE_CHANNEL"
+python3 -B duet2api.py login
+# 공유 Claude 플랜 사용에 동의하는 소유자만 별도 터미널에서 실행합니다.
+python3 -B duet2api.py allow-claude-plan
+python3 -B duet2api.py serve
+```
+
+먼저 Duet에서 **본인만 참여한 전용 비공개 채널**을 만들고 실제 채널 URL로 바꾸세요. 같은 채널의 대화 기록은 이후 요청에 영향을 줄 수 있습니다. 웹 UI의 기존 초안이 있거나 채널이 공유되면 전송하지 않습니다. 서버는 전경에서 실행되며 Ctrl+C로 종료합니다. 로그인한 프로필로 창 없이 실행하려면 `serve --headless`를 사용합니다.
+
+| 설정 | 값 |
+| --- | --- |
+| Base URL | `http://127.0.0.1:8087/v1` |
+| 모델 ID | `duet2api` 또는 기존 `duetomation` |
+| API 키 파일 | `~/.duetomation/owner.key` |
+| Chat Completions | `POST /v1/chat/completions` |
+| Responses | 생성, 조회, 백그라운드 작업 취소 |
+| 준비 상태 | `python3 -B duet2api.py status` |
+
+별도 상태 폴더가 필요하면 **모든 명령에 같은 `--home /absolute/private/path`**를 지정하세요. 브라우저 모드는 `default` 계정 하나와 텍스트 요청만 지원합니다. 여러 커넥터 계정, 작업 폴더 도구, OMP 프로필이 필요한 기존 실행 경로는 아래 설명대로 계속 사용할 수 있습니다. `--backend connector`를 명시하면 해당 경로를 사용합니다.
+
+완료된 답변을 저장한 뒤 JSON 또는 SSE로 반환합니다. SSE는 실시간 토큰 스트림이 아닙니다. 도구 호출·이미지 입력·토큰 사용량·서버가 이어 주는 `previous_response_id`는 지원하지 않으며 지원하지 않는 입력을 먼저 거절합니다. [API 계약과 클라이언트 예시](API.md), [재시작·업데이트·복구](OPERATIONS.md)를 확인하세요.
+
+## 기존 커넥터로 처음 연결할 때
 
 저장소 폴더에서 한 번 실행하고 터미널을 열어 두세요.
 
