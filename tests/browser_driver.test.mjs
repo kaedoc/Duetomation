@@ -52,6 +52,7 @@ class FakePage {
   constructor(config, mode = 'complete') {
     this.config = config; this.mode = mode; this.calls = []; this.clicks = 0; this.prompt = '';
     this.href = config.url; this.fence = null; this.token = null;
+    this.identity = { organization: 'fixture-org', owner: 'fixture-owner' };
   }
   async navigate(url) { this.href = url; this.calls.push('navigate'); if (this.gate) await this.gate; }
   async evaluate(fn, args) {
@@ -68,7 +69,7 @@ class FakePage {
           sawGeneration: this.mode !== 'no-generation', ended: this.mode !== 'no-generation' } : null };
       case 'duetSnapshot': return { code: this.mode === 'shared' ? 'browser_channel_refused' : 'ok',
         working: this.mode === 'busy' ? true : false,
-        identity: { organization: 'fixture-org', owner: 'fixture-owner' }, channel: args.channel,
+        identity: this.identity, channel: args.channel,
         items: this.clicks ? [
           { id: 'old', at: '2026-01-01T00:00:00Z', role: 'assistant', text: 'stale answer' },
           { id: 'mine', at: '2026-01-01T00:01:00Z', role: 'owner', text: this.prompt },
@@ -142,6 +143,22 @@ test('Duet excludes stale replies and pins channel owner before its single click
   assert.equal(page.clicks, 1);
   assert.ok(page.calls.indexOf('startDuetWatch') < page.calls.indexOf('compose'));
   assert.equal((await driver.status()).account_identity_verified, true);
+});
+
+test('Duet identifies the same owner across organizations without returning the account ID', async t => {
+  const statuses = [];
+  for (const [organization, owner] of [['one', 'first'], ['two', 'first'], ['two', 'second']]) {
+    const { page, driver } = fakeDriver(t, 'duetomation');
+    page.identity = { organization, owner };
+    const status = await driver.status();
+    assert.equal(status.ready, true);
+    assert.match(status.owner_sha256, /^[a-f0-9]{64}$/);
+    assert.equal(JSON.stringify(status).includes(owner), false);
+    statuses.push(status);
+  }
+  assert.notEqual(statuses[0].account_identity_sha256, statuses[1].account_identity_sha256);
+  assert.equal(statuses[0].owner_sha256, statuses[1].owner_sha256);
+  assert.notEqual(statuses[1].owner_sha256, statuses[2].owner_sha256);
 });
 
 test('post-click disconnect is uncertain and reconstructing the driver never resends it', async t => {

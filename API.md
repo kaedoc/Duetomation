@@ -87,6 +87,8 @@ Omit the account for the first available worker, or pin a Chat Completions or Re
 
 `GET /v1/readiness` lists browser state and the latest reply time by profile under `browser_accounts`. Overall readiness requires at least one ready, enabled profile and an open route. `GET /v1/accounts` lists local usage, caps and holds. Use `POST /v1/accounts/{account}/pause` or `/resume` with an empty JSON object. The shared dispatch cap and any route-wide hold apply to every worker.
 
+For verified Duet profiles, compare `browser_accounts[name].account_group` within one server run. Equal values identify the same channel owner across profiles and organizations. The value changes on restart. If a profile lacks this field, its name alone cannot establish that it belongs to a different account.
+
 Duet requires a private, owner-only dedicated channel. The driver pins the observed account identity and refuses shared/changed channels or an existing draft. Channel history is retained; a request is not a stateless model invocation. If the request's own message falls out of the 32-message timeline window, the driver cannot prove that the answer is complete and records an uncertain outcome instead of returning a truncated tail.
 
 The browser UI and private page endpoints can change. A layout, account or generation-state mismatch must stop with a reason; it must not switch to another provider or return cached page text as a new answer.

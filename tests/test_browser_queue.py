@@ -217,6 +217,21 @@ class PoolTests(unittest.TestCase):
         self.first, self.blue = self.runners.values()
         self.task = {"model":MODEL, "prompt":"pool fixture"}
 
+    def test_readiness_compares_verified_owners_without_exposing_stable_digests(self) -> None:
+        for runner in self.runners.values():
+            runner._set({**runner.bridge.status(), "account_identity_verified": True,
+                         "owner_sha256": "c" * 64, "account_identity_sha256": "d" * 64})
+        view = api_product.readiness(self.db)
+        profiles = view["browser_accounts"]
+        group = profiles["default"]["account_group"]
+        self.assertEqual(group, profiles["blue"]["account_group"])
+        self.assertNotIn("c" * 64, str(view))
+        self.assertNotIn("d" * 64, str(view))
+        self.blue._set({**self.blue.bridge.status(), "account_identity_verified": True, "owner_sha256": "e" * 64})
+        self.assertNotEqual(group, api_product.readiness(self.db)["browser_accounts"]["blue"]["account_group"])
+        self.blue._set({"ready": False, "code": "login_required", "owner_sha256": "e" * 64})
+        self.assertNotIn("account_group", api_product.readiness(self.db)["browser_accounts"]["blue"])
+
     def test_parallel_workers_accept_distinct_jobs_and_replay_is_not_redispatched(self):
         jobs = [self.db.submit(str(i), self.task)[0] for i in range(2)]
         together = threading.Barrier(2)

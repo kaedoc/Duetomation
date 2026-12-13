@@ -1,9 +1,15 @@
 """One non-retrying browser worker per account over the shared job ledger."""
 import hashlib
 import json
+import re
+import secrets
 import threading
 import time
 from ledger import MODELS, FINAL, DEFAULT_ACCOUNT, Problem, digest
+
+
+# Compare verified owners across workers without publishing a persistent account identifier.
+_GROUP_KEY = secrets.token_bytes(32)
 
 
 def binding(bridge, provider, url):
@@ -40,6 +46,10 @@ class BrowserRunner:
         safe = {k: v for k, v in state.items() if k in (
             "ready", "code", "provider", "transport", "context", "account_identity_verified",
             "restart_required")}
+        owner = state.get("owner_sha256")
+        if (state.get("account_identity_verified") is True and isinstance(owner, str)
+                and re.fullmatch(r"[0-9a-f]{64}", owner)):
+            safe["account_group"] = hashlib.blake2s(bytes.fromhex(owner), key=_GROUP_KEY, digest_size=16).hexdigest()
         safe["checked_at"] = int(time.time())
         with self._lock:
             self._state = safe

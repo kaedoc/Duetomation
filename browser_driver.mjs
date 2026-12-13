@@ -522,7 +522,8 @@ export class BrowserDriver {
         }
         const state = await this.duet();
         return this.details(state.working === false ? 'ready' : 'browser_provider_busy', state.working === false,
-          { account_identity_verified: true, account_identity_sha256: state.identityHash, channel: this.config.channel });
+          { account_identity_verified: true, account_identity_sha256: state.identityHash,
+            owner_sha256: hash(state.identity.owner), channel: this.config.channel });
       }
       const state = await this.page.evaluate(museSnapshot);
       return this.details(state.generating || state.approval ? 'browser_provider_busy' : 'ready', !state.generating && !state.approval);
