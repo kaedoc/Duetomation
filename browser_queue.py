@@ -13,10 +13,10 @@ _GROUP_KEY = secrets.token_bytes(32)
 
 
 def binding(bridge, provider, url):
-    attached = getattr(bridge, "aside", None)
+    attached = getattr(bridge, "attached", None)
     if attached:
-        # An already signed-in Aside profile has no directory of ours. Its ID names the place.
-        value = [provider, "aside", attached, url or ""]
+        # An already signed-in profile has no directory of ours. Its browser and ID name the place.
+        value = [provider, *attached, url or ""]
     else:
         profile = bridge.profile_path
         info = profile.stat()
@@ -44,7 +44,7 @@ class BrowserRunner:
             result = dict(self._state)
             result["reply_seen_at"] = self._reply_seen_at
         result["transport"] = "browser"
-        result["session"] = "existing_profile" if getattr(self.bridge, "aside", None) else "dedicated_profile"
+        result["session"] = "existing_profile" if getattr(self.bridge, "attached", None) else "dedicated_profile"
         return result
 
     def _set(self, state):
