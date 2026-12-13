@@ -613,7 +613,7 @@ def run(args, home):
         browser_chromium = getattr(args, "browser_chromium", None)
         bridges = {}
         browser_binding = None
-        if browser_chromium:
+        if browser_chromium or getattr(args, "browser_attached", False):
             if accounts != (DEFAULT_ACCOUNT,):
                 raise SystemExit("Keep named connector keys in a separate --home from browser accounts.")
             from browser_bridge import BrowserBridge, BrowserError
@@ -622,10 +622,12 @@ def run(args, home):
             urls = api_product.browser_urls(getattr(args, "browser_url", None) or saved.get("url"),
                                             saved.get("browser_accounts", {}))
             browser_binding = {}
+            attached = api_product.aside_profiles(saved)
             try:
                 for name, url in urls.items():
                     bridge = BrowserBridge(MODELS[0], home, browser_chromium, url=url, account=name,
-                                           headless=getattr(args, "browser_headless", False))
+                                           headless=getattr(args, "browser_headless", False),
+                                           aside=attached.get(name))
                     stack.callback(bridge.close)
                     bridge._prepare()
                     browser_binding[name] = binding(bridge, MODELS[0], bridge.url)
@@ -743,6 +745,8 @@ def main():
     serve.add_argument("--browser-chromium", help="Dedicated browser transport executable; use the 2api CLI.")
     serve.add_argument("--browser-url", help="Dedicated provider channel URL.")
     serve.add_argument("--browser-headless", action="store_true", help="Use an already signed-in profile.")
+    serve.add_argument("--browser-attached", action="store_true",
+                       help="Every browser account uses an already signed-in Aside profile; use the 2api CLI.")
     serve.add_argument("--require-idle", action="store_true",
                        help="Refuse startup if the ledger has unfinished jobs.")
     serve.add_argument("--port", type=int, default=int(os.getenv("DUETOMATION_PORT","8087")))
@@ -810,9 +814,10 @@ def main():
             (args.duet_cap, args.account_cap)) or args.port == args.worker_port or
             any(p < 1 or p > 65535 for p in (args.port,args.worker_port))):
         parser.error("Check the port, wait or dispatch cap.")
-    if args.browser_chromium and (not args.api_product or args.workspace or args.omp_profile):
+    browser = args.browser_chromium or args.browser_attached
+    if browser and (not args.api_product or args.workspace or args.omp_profile):
         parser.error("Browser mode requires --api-product and supports text without workspace or OMP tools.")
-    if (args.browser_url or args.browser_headless) and not args.browser_chromium:
+    if (args.browser_url or args.browser_headless) and not browser:
         parser.error("Browser options require --browser-chromium.")
     if args.allow_write and not args.workspace:
         parser.error("--allow-write requires --workspace.")
