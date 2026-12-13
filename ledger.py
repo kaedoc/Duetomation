@@ -483,7 +483,7 @@ class Ledger:
                 db.execute("UPDATE hold SET reason=NULL WHERE model=?", (model,))
             return self._usage(db, model, now, self._accounts(db, model, now))
 
-    def submit(self, key, data, expected_epoch=None):
+    def submit(self, key, data, expected_epoch=None, *, expected_transport: str | None = None):
         require(isinstance(key, str) and re.fullmatch(r"[a-zA-Z0-9._:-]{1,96}", key),
                 "invalid_idempotency_key")
         fields = normalize(data)
@@ -495,14 +495,18 @@ class Ledger:
             if expected_epoch is not None:
                 epoch = db.execute("SELECT epoch FROM plan_consent WHERE singleton=1").fetchone()[0]
                 require(epoch == expected_epoch, "duet_consent_changed", 403)
+            # Bind the checked value to the insert even if the route changes during submission.
+            transport = self.routes[model]
+            require(expected_transport is None or expected_transport == transport, "duet_transport_changed", 409)
             now = int(self.clock())
             self._expire(db, now)
             old = db.execute("SELECT * FROM jobs WHERE idem=?", (digest(key),)).fetchone()
             if old:
                 require(old["fingerprint"] == fingerprint, "idempotency_conflict", 409)
+                require(expected_transport is None or old["transport"] == transport, "duet_transport_changed", 409)
                 return public(old), False
             accounts = self._accounts(db, model, now)
-            require(not self.routes[model].startswith("browser:")
+            require(not transport.startswith("browser:")
                     or account is None or account in self.browser_accounts, "browser_account_unsupported", 400)
             require(account is None or account in accounts, "unknown_account", 404)
             root_id = self._binding(model, role, access)
@@ -519,7 +523,7 @@ class Ledger:
             job_id = str(uuid.uuid4())
             db.execute("""INSERT INTO jobs(id,idem,fingerprint,model,role,transport,state,created_at,
                           deadline,prompt,workspace,root_id,exec,account) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,?,?,?)""",
-                       (job_id, digest(key), fingerprint, model, role, self.routes[model], now, now+ttl, prompt,
+                       (job_id, digest(key), fingerprint, model, role, transport, now, now+ttl, prompt,
                         "write" if access == "exec" else access, root_id, int(access == "exec"), account))
             return public(self._row(db, job_id)), True
 

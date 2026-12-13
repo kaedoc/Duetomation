@@ -73,6 +73,8 @@ Responses settings and their association with the underlying job are stored in a
 
 The existing `X-Duet-Consent` policy epoch is checked atomically at submission. Product mode never changes the owner's shared-plan consent.
 
+For `POST /v1/jobs`, copy `transport.duetomation` from the original `GET /v1/capabilities` response into the optional `expected_transport` field in the JSON body. Use the full value, including the `browser:` prefix for browser pools. Duet checks the transport in the same transaction as consent and job creation. A mismatch with the active transport or an earlier job for that key returns HTTP 409 (`duet_transport_changed`) without adding a job. Check the intended account and pool before making a new request. Older servers reject the unknown field. Do not retry without it.
+
 ## Readiness and account boundaries
 
 `ready=true` means the current transport appears able to attempt one turn. Connector mode requires at least one currently enabled account with successful authenticated contact since startup. An empty reservation counts. If only paused or capped accounts have connected, readiness returns HTTP 503 with `connector_requires_worker` until an enabled account connects or a previously seen account becomes eligible again. A route-wide hold takes precedence. Contact history lasts until restart and does not guarantee the worker is still online.

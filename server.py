@@ -76,6 +76,7 @@ HINTS = {
     "duet_credit_source_unverified": "Dispatch stays blocked until the owner runs server.py allow-claude-plan "
                                      "on a local terminal.",
     "duet_consent_changed": "The owner changed the billing approval. Check the policy, then submit again.",
+    "duet_transport_changed": "The Duet transport changed. Check the intended pool in /v1/capabilities before sending a new request.",
     "consent_unavailable": "The billing approval could not be stored. Check the job ledger file, then run "
                            "the command again.",
     # Requests: a field, a header or the transport.
@@ -536,7 +537,10 @@ class Handler(BaseHTTPRequestHandler):
             require(wait and int(wait.group(1)) <= 25, "invalid_wait")
             return self.send(200, db.get(m.group(1), int(wait.group(1))))
         if path == "/v1/jobs":
-            job, fresh = db.submit(self.header("Idempotency-Key"), data, self.header("X-Duet-Consent", None))
+            require("expected_transport" not in data or isinstance(data["expected_transport"], str))
+            expected = data.pop("expected_transport", None)
+            job, fresh = db.submit(self.header("Idempotency-Key"), data, self.header("X-Duet-Consent", None),
+                                   expected_transport=expected)
             return self.send(201 if fresh else 200, job)
         if path == "/v1/chat/completions":
             normalized, stream = chat.parse(data)
