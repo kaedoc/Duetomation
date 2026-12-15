@@ -2,6 +2,10 @@
 
 [English](docs/i18n/README.en.md) | [日本語](docs/i18n/README.ja.md) | [한국어](docs/i18n/README.ko.md) | [简体中文](docs/i18n/README.zh-CN.md)
 
+<p align="center">
+  <a href="https://claude.com/"><img src="duet.webp" alt="Claude wordmark with the orange starburst logo" width="80%"></a>
+</p>
+
 Duetomation (Duet2api, 듓동화, also called 듓쫀쿠 or 듓2api) is a zero-dependency Python gateway for Claude Duet that exposes a local OpenAI-compatible HTTP API (`/v1/chat/completions` and `/v1/responses`), CLI, and stdio MCP server, with isolated browser account pools, an explicit owner billing gate, and bounded local workspace tools on macOS and Linux.
 
 **Duetomation(듓동화·듓쫀쿠)**는 Claude Duet 한 곳에 요청을 맡기고 로컬 HTTP API, CLI 또는 MCP에서 결과를 받는 프로젝트입니다. 등록한 폴더의 코드 읽기·검색과 조건부 수정도 지원합니다. 단독 실행에 다른 저장소나 외부 Python 패키지가 필요하지 않습니다. Python 3.10 이상, macOS 또는 Linux용입니다.
