@@ -292,6 +292,27 @@ class BrowserBridge:
 
     start = status
 
+    def _report_failure(self, job_id, result):
+        # Only structured RPC fields cross into diagnostics. Raw child stderr
+        # may contain page data, credentials or the prompt itself.
+        code = result.get("code")
+        if not isinstance(code, str) or not re.fullmatch(r"browser_[a-z_]{1,72}|invalid_browser_request", code):
+            code = "browser_operation_failed"
+        record = {"job_id": job_id, "outcome": result["outcome"], "code": code}
+        status = result.get("httpStatus")
+        if type(status) is int and 100 <= status <= 599:
+            record["http_status"] = status
+        line = json.dumps(record, separators=(",", ":"))
+        print("browser job:", line, file=sys.stderr, flush=True)
+        try:
+            path = self.receipts / ("failure-" + job_id + ".json")
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w") as stream:
+                stream.write(line + "\n")
+        except OSError:
+            # A diagnostic must never change the delivery outcome.
+            print("browser diagnostic unavailable:", job_id, file=sys.stderr, flush=True)
+
     def ask(self, job_id, prompt, timeout, cancel_event=None):
         if (not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,96}", job_id)
                 or not isinstance(prompt, str) or not prompt.strip() or "\0" in prompt
@@ -314,9 +335,12 @@ class BrowserBridge:
             try:
                 result = self._rpc("ask", {"job_id": job_id, "prompt": prompt, "timeout": timeout},
                                    timeout + 3, cancel_event)
-            except BrowserError:
+            except BrowserError as exc:
+                self._report_failure(job_id, {"outcome": "uncertain", "code": exc.code})
                 return "uncertain", None
             outcome, output = result.get("outcome"), result.get("output")
+            if outcome in ("failed", "uncertain") and not result.get("replay"):
+                self._report_failure(job_id, result)
             if outcome == "completed":
                 try:
                     valid = (isinstance(output, str) and bool(output.strip()) and "\0" not in output

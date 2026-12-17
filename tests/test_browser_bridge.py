@@ -1,4 +1,5 @@
 """Offline transport contract tests. No account, provider request or browser login."""
+import io
 import json
 import os
 from pathlib import Path
@@ -98,6 +99,23 @@ class BrowserBridgeTests(unittest.TestCase):
             self.assertEqual(rpc.call_count, 1)
         with patch.object(bridge, "_start"), patch.object(bridge, "_rpc", return_value={"outcome": "completed", "output": "\ud800"}):
             self.assertEqual(bridge.ask("job2", "prompt", 3), ("uncertain", None))
+
+    def test_failed_turn_records_only_safe_driver_fields(self):
+        bridge = self.bridge()
+        bridge._prepare()
+        for job, code, status in [("throttled", "browser_activity_rate_limited", 429),
+                                  ("invalid", "private prompt\n", "secret")]:
+            result = {"outcome": "failed", "code": code, "httpStatus": status, "output": "secret"}
+            with patch.object(bridge, "_start"), patch.object(bridge, "_rpc", return_value=result), \
+                    patch("sys.stderr", new_callable=io.StringIO) as log:
+                self.assertEqual(bridge.ask(job, "private prompt", 5), ("failed", None))
+            path = bridge.receipts / ("failure-" + job + ".json")
+            expected = {"job_id": job, "outcome": "failed", "code": "browser_operation_failed"}
+            if job == "throttled":
+                expected.update(code=code, http_status=429)
+            self.assertEqual(json.loads(path.read_text()), expected)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(log.getvalue(), "browser job: " + path.read_text())
 
     def test_cancel_before_dispatch_and_concurrent_turn(self):
         bridge = self.bridge()
